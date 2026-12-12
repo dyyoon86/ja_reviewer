@@ -450,6 +450,12 @@ def html_info(m: dict, mb: str, t: dict) -> str:
   </div>
  </div></div>"""
 
+# ★2026-12-12 — 워터마크 패널 폭 고정. 3사이즈·컵·키가 없는 편(신인 등)은 패널이 내용만큼
+#   줄어(≈510px) 우상단 이동 후 오른쪽 끝의 코너로고 덮개가 품번 글자를 가렸다(ja34 SNOS-517).
+#   정보가 없어도 정보가 꽉 찬 편과 같은 폭으로 그려, 모든 편의 워터마크 길이를 통일한다.
+WM_PANEL_W = 770   # ja34 정보 꽉 찬 편 실측 762~769px에 맞춤
+
+
 def html_wm(m: dict, mb: str, t: dict) -> str:
     """상시 워터마크 — 얼굴 + 품번/배우/출시일을 담은 단일 패널(2026-07-24 재디자인).
 
@@ -482,6 +488,7 @@ def html_wm(m: dict, mb: str, t: dict) -> str:
 .f{{width:1920px;height:1080px;position:relative;background:transparent;
  font-family:'Paperlogy','Pretendard','Malgun Gothic',sans-serif;font-weight:700}}
 .panel{{position:absolute;top:44px;left:48px;display:flex;align-items:center;gap:20px;
+ min-width:{WM_PANEL_W}px;white-space:nowrap;
  background:rgba(10,6,10,.78);border:1.5px solid rgba(255,255,255,.18);
  border-radius:22px;padding:16px 28px 16px 16px;box-shadow:0 8px 26px rgba(0,0,0,.5)}}
 .face{{width:148px;height:148px;border-radius:14px;background-position:center top;
