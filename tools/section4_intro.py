@@ -5,7 +5,7 @@ r"""섹션4 — 통합 리뷰 영상 인트로(후킹) 제작.
 묶기 위한 앞머리를 만든다. 대본은 `section4/멘트.txt` 가 진실의 원천이고
 (배치 폴더에 `_인트로/멘트.txt` 가 있으면 그쪽이 우선), 영상은 HyperFrames(HTML+GSAP)로 렌더한다.
 
-  tts    멘트 → 문장별 wav(voicebox, 화자 후보 3개) → 실측 길이로 lines.json
+  tts    멘트 → 문장별 wav(voicebox, 화자 후보 N개(config tts_candidates)) → 실측 길이로 lines.json
   build  lines.json + 랭킹 집계 → 인트로 HyperFrames 프로젝트 생성(assets 복사 + index.html)
   render npx hyperframes render → 인트로.mp4
   merge  인트로 + _완성 12편(12위→1위) concat → 통합본
@@ -39,7 +39,9 @@ LEAD = 0.4          # 첫 문장 앞 여백
 CPS = 6.2           # 실측 발화 속도(자/초) — wav가 없을 때만 쓰는 추정치
 BGM_SRC = "bgm/games_music.mp3"   # section4/ 기준. Mixkit(크레딧 불필요). 교체 시 출처.md 도 같이 고칠 것. 09-30 "신나는 걸로" house02→games_music
 BGM_OFFSET = 65.0   # 곡에서 잘라 쓸 시작 지점(초) — 실측 최고 에너지 구간(65~85s)
-BGM_LUFS = -22      # 2026-09-15 "인트로는 신나게" — -24 는 묻혔고, -19 는 말하는 구간 여유 +2dB 라 내레이션을 덮었다
+BGM_LUFS = -22
+# 스타일별 BGM (파일, 시작 초) — vote(개표방송, 11-23~)는 뉴스풍 Sports Highlights(Mixkit 51)
+STYLE_BGM = {"night": (BGM_SRC, BGM_OFFSET), "vote": ("bgm/sports_highlights.mp3", 70.0)}      # 2026-09-15 "인트로는 신나게" — -24 는 묻혔고, -19 는 말하는 구간 여유 +2dB 라 내레이션을 덮었다
 
 
 def out_intro(out):
@@ -178,18 +180,19 @@ def cmd_build(args, cfg):
         shutil.copy2(f, fdst / f.name)
 
     # ── BGM: 원곡에서 인트로 길이만큼 잘라 페이드·라우드니스를 맞춰 넣는다
-    src = TPL_DIR / BGM_SRC
+    bgm_rel, bgm_off = STYLE_BGM.get(args.style, (BGM_SRC, BGM_OFFSET))
+    src = TPL_DIR / bgm_rel
     if src.is_file():
         dst = assets / "bgm.mp3"
         fade_out = 1.4
-        cmd = ["ffmpeg", "-y", "-v", "error", "-ss", str(BGM_OFFSET), "-t", f"{total + 0.8:.2f}",
+        cmd = ["ffmpeg", "-y", "-v", "error", "-ss", str(bgm_off), "-t", f"{total + 0.8:.2f}",
                "-i", str(src), "-af",
                f"afade=t=in:st=0:d=0.8,"
                f"afade=t=out:st={max(0.1, total + 0.8 - fade_out):.2f}:d={fade_out},"
                f"loudnorm=I={BGM_LUFS}:TP=-2:LRA=11",
                "-ac", "2", "-b:a", "192k", str(dst)]
         if subprocess.run(cmd).returncode == 0:
-            print(f"BGM: {src.name} {BGM_OFFSET:.0f}s부터 {total + 0.8:.1f}초 "
+            print(f"BGM: {src.name} {bgm_off:.0f}s부터 {total + 0.8:.1f}초 "
                   f"(페이드 인 0.8s / 아웃 {fade_out}s, {BGM_LUFS} LUFS)")
         else:
             print("  [!] BGM 가공 실패 — 음악 없이 진행")
@@ -198,11 +201,19 @@ def cmd_build(args, cfg):
         s = TPL_DIR / "ja-intro" / f
         if s.is_file() and not (proj / f).is_file():
             shutil.copy2(s, proj / f)
-    html = build_html(have, lines, total, pool=args.pool,
-                      has_audio=(assets / "narration.wav").is_file(),
-                      cap_style=args.cap_style,
-                      has_bgm=(assets / "bgm.mp3").is_file(),
-                      week=args.week, span=args.span)
+    if args.style == "vote":
+        import section4_html_vote as V
+        wall = V.prep_wall(assets, have, sec=max(6.4, (lines[0]["dur"] + 1.5) if lines else 6.4),
+                           log=print)
+        html = V.build(have, lines, total, pool=args.pool,
+                       has_audio=(assets / "narration.wav").is_file(),
+                       has_bgm=(assets / "bgm.mp3").is_file(), week=args.week, wall=wall)
+    else:
+        html = build_html(have, lines, total, pool=args.pool,
+                          has_audio=(assets / "narration.wav").is_file(),
+                          cap_style=args.cap_style,
+                          has_bgm=(assets / "bgm.mp3").is_file(),
+                          week=args.week, span=args.span)
     (proj / "index.html").write_text(html, encoding="utf-8")
     print(f"\n[OK] {proj / 'index.html'}  ({len(have)}편, {total + 0.8:.1f}초)")
     print(f"   확인:  cd {proj} && npx hyperframes check")
@@ -355,6 +366,8 @@ def main():
                     help="merge: 편 사이 크로스페이드 초. 0 이면 하드컷(기본 0.6)")
     ap.add_argument("--cap-style", default="punch", choices=["punch", "type", "slide"],
                     help="자막 연출: punch=펀치줌+휙 패닝(기본) / type=타자체 / slide=위로 슬라이드")
+    ap.add_argument("--style", default="vote", choices=["vote", "night"],
+                    help="인트로 비주얼: vote=개표방송(기본, 11-23~) / night=심야 랭킹 방송(ja21~ja31)")
     args = ap.parse_args()
     cfg = _common.load_cfg()
     # ★회차 이름·신작 수를 코드에 박아 두지 않는다 — 지난주 '9월 첫 주 / 500편' 이 그대로 나갈 뻔했다

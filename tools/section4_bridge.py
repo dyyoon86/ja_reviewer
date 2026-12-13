@@ -212,7 +212,10 @@ def prep_project(proj):
     (assets / "fonts").mkdir(parents=True, exist_ok=True)
     for f in (TPL / "fonts").glob("*.woff2"):
         shutil.copy2(f, assets / "fonts" / f.name)
-    shutil.copy2(MASCOT, assets / "mascot.png")
+    m = assets / "mascot.png"
+    # 이전 렌더 프로세스가 파일을 잡고 있어도 같은 파일이면 건너뛴다
+    if not (m.is_file() and m.stat().st_size == MASCOT.stat().st_size):
+        shutil.copy2(MASCOT, m)
     for f in ("hyperframes.json", "package.json"):
         s = TPL / "ja-intro" / f
         if s.is_file() and not (proj / f).is_file():

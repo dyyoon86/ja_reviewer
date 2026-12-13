@@ -326,7 +326,7 @@ def build(rows, lines, total, has_audio=False, cap_style="punch", has_bgm=False,
       .kicker {{ font-size:34px; font-weight:700; letter-spacing:.16em; color:{SUB};
         margin-bottom:16px; }}
       .big {{ font-family:{DISP}; font-size:132px; font-weight:900; line-height:.98;
-        letter-spacing:-.05em; }}
+        letter-spacing:-.05em; word-break:keep-all; }}
       .big em {{ font-style:normal; color:{C1}; }}
       .note {{ margin-top:28px; font-size:40px; font-weight:700; color:#d3ccd1;
         letter-spacing:.02em; }}
