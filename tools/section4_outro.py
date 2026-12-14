@@ -302,6 +302,8 @@ def cmd_build(args, cfg):
         print(f"lines.json 없음 — 자수 추정 타이밍 (총 {total:.1f}초). TTS 후 다시 build 할 것")
 
     have = []
+    if args.style == "receipt":      # 인포카드가 필요 없다
+        have, rows = rows, []
     for r in rows:
         png = find_card(out, r["code"])
         if not png:
@@ -314,7 +316,7 @@ def cmd_build(args, cfg):
     #   전체 길이를 편 수로 나눠 한 조각씩, 각 편의 30% 지점(앞머리 배너 구간을 피해)에서 딴다.
     dur_total = total + TAIL
     seg = round(dur_total / max(1, len(have)), 3)
-    for r in have:
+    for r in ([] if args.style == "receipt" else have):
         src = find_clip(out, r["code"])
         if not src:
             print(f"  [!] {r['code']}: 영상 없음 — 배경 몽타주에서 빠집니다")
@@ -378,12 +380,17 @@ def cmd_build(args, cfg):
         s = TPL_DIR / "ja-intro" / f
         if s.is_file() and not (proj / f).is_file():
             shutil.copy2(s, proj / f)
-    html = build_html(have, lines, total,
-                      has_audio=(assets / "narration.wav").is_file(),
-                      cap_style=args.cap_style,
-                      has_bgm=(assets / "bgm.mp3").is_file(),
-                      week=args.week or week_label(), prev_thumb=prev, tail=TAIL, prev_n=prev_count(out, args.prev_n),
-                      pool=pool, span_label=span_label)
+    common = dict(has_audio=(assets / "narration.wav").is_file(),
+                  has_bgm=(assets / "bgm.mp3").is_file(),
+                  week=args.week or week_label(), tail=TAIL,
+                  prev_n=prev_count(out, args.prev_n), pool=pool)
+    if args.style == "receipt":
+        import section4_html_receipt as R
+        html = R.build_outro(have, lines, total, sfx_path=assets / "sfx.wav",
+                             clips=R.prep_clips(out, have, assets, reveal=True, wall_sec=TAIL + 4), **common)
+    else:
+        html = build_html(have, lines, total, cap_style=args.cap_style, prev_thumb=prev,
+                          span_label=span_label, **common)
     (proj / "index.html").write_text(html, encoding="utf-8")
     print(f"\n[OK] {proj / 'index.html'}  ({len(have)}편, {dur_total:.1f}초)")
     print(f"   확인:  cd {proj} && npx hyperframes check")
@@ -458,6 +465,8 @@ def main():
     ap.add_argument("--force", action="store_true", help="tts: 기존 wav 무시하고 재생성")
     ap.add_argument("--rebg", action="store_true",
                     help="build: 배경 몽타주 조각을 다시 딴다(밝은 구간 재탐색)")
+    ap.add_argument("--style", default="night", choices=["night", "receipt"],
+                    help="night=기존 / receipt=영수증(인트로 receipt 와 짝)")
     ap.add_argument("--cap-style", default="punch", choices=["punch", "type", "slide"],
                     help="자막 연출: punch=펀치줌+휙 패닝(기본) / type=타자체 / slide=슬라이드")
     args = ap.parse_args()

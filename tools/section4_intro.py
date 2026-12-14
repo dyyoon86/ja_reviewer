@@ -41,7 +41,8 @@ BGM_SRC = "bgm/games_music.mp3"   # section4/ 기준. Mixkit(크레딧 불필요
 BGM_OFFSET = 65.0   # 곡에서 잘라 쓸 시작 지점(초) — 실측 최고 에너지 구간(65~85s)
 BGM_LUFS = -22
 # 스타일별 BGM (파일, 시작 초) — vote(개표방송, 11-23~)는 뉴스풍 Sports Highlights(Mixkit 51)
-STYLE_BGM = {"night": (BGM_SRC, BGM_OFFSET), "vote": ("bgm/sports_highlights.mp3", 70.0)}      # 2026-09-15 "인트로는 신나게" — -24 는 묻혔고, -19 는 말하는 구간 여유 +2dB 라 내레이션을 덮었다
+STYLE_BGM = {"night": (BGM_SRC, BGM_OFFSET), "vote": ("bgm/sports_highlights.mp3", 70.0),
+             "receipt": ("bgm/pick_it_up.mp3", 0.0)}      # 2026-09-15 "인트로는 신나게" — -24 는 묻혔고, -19 는 말하는 구간 여유 +2dB 라 내레이션을 덮었다
 
 
 def out_intro(out):
@@ -157,6 +158,8 @@ def cmd_build(args, cfg):
     import section4_cuts
     have = []
     rows_ok = []
+    if args.style == "receipt":      # 인포카드가 필요 없다(컷은 아래 prep_clips)
+        have, rows = rows, []
     for r in rows:
         c = r["code"]
         png = out / f"_infocard_{c}" / f"{c}_인포카드.png"
@@ -165,8 +168,9 @@ def cmd_build(args, cfg):
             continue
         shutil.copy2(png, assets / f"{c}_card.png")
         rows_ok.append({**r, "card": f"assets/{c}_card.png"})
-    print("소재 컷:")
-    have = section4_cuts.prep(out, rows_ok, assets, log=print)
+    if args.style != "receipt":
+        print("소재 컷:")
+        have = section4_cuts.prep(out, rows_ok, assets, log=print)
     # 낡은 통째 복사본이 남아 있으면 지운다(용량·혼동)
     for old in assets.glob("*_clip.mp4"):
         old.unlink()
@@ -201,7 +205,13 @@ def cmd_build(args, cfg):
         s = TPL_DIR / "ja-intro" / f
         if s.is_file() and not (proj / f).is_file():
             shutil.copy2(s, proj / f)
-    if args.style == "vote":
+    if args.style == "receipt":
+        import section4_html_receipt as R
+        html = R.build_intro(have, lines, total, pool=args.pool, week=args.week,
+                             has_audio=(assets / "narration.wav").is_file(),
+                             has_bgm=(assets / "bgm.mp3").is_file(), sfx_path=assets / "sfx.wav",
+                             clips=R.prep_clips(out, have, assets))
+    elif args.style == "vote":
         import section4_html_vote as V
         wall = V.prep_wall(assets, have, sec=max(6.4, (lines[0]["dur"] + 1.5) if lines else 6.4),
                            log=print)
@@ -366,8 +376,8 @@ def main():
                     help="merge: 편 사이 크로스페이드 초. 0 이면 하드컷(기본 0.6)")
     ap.add_argument("--cap-style", default="punch", choices=["punch", "type", "slide"],
                     help="자막 연출: punch=펀치줌+휙 패닝(기본) / type=타자체 / slide=위로 슬라이드")
-    ap.add_argument("--style", default="vote", choices=["vote", "night"],
-                    help="인트로 비주얼: vote=개표방송(기본, 11-23~) / night=심야 랭킹 방송(ja21~ja31)")
+    ap.add_argument("--style", default="vote", choices=["vote", "night", "receipt"],
+                    help="인트로 비주얼: vote=개표방송(기본, 11-23~) / night=심야 랭킹 방송(~ja29) / receipt=영수증(ja35~)")
     args = ap.parse_args()
     cfg = _common.load_cfg()
     # ★회차 이름·신작 수를 코드에 박아 두지 않는다 — 지난주 '9월 첫 주 / 500편' 이 그대로 나갈 뻔했다
